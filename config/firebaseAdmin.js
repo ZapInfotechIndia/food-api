@@ -1,23 +1,21 @@
-import admin from 'firebase-admin';
-import fs from 'node:fs';
-import path from 'node:path';
+import {initializeApp, getApps, cert} from 'firebase-admin/app';
+import {getMessaging} from 'firebase-admin/messaging';
+import fs from 'fs';
 
 const serviceAccountPath =
-    process.env.FIREBASE_SERVICE_ACCOUNT_PATH ||
-    path.resolve('config/serviceAccountKey.json');
+  process.env.FIREBASE_SERVICE_ACCOUNT_PATH ||
+  './config/serviceAccountKey.json';
 
 const serviceAccount = JSON.parse(
-    fs.readFileSync(serviceAccountPath, 'utf8'),
+  fs.readFileSync(serviceAccountPath, 'utf8'),
 );
 
-if (!admin.apps.length) {
-    admin.initializeApp({
-        credential: admin.credential.cert(serviceAccount),
+const firebaseApp = getApps().length
+  ? getApps()[0]
+  : initializeApp({
+      credential: cert(serviceAccount),
     });
-}
 
-export const firebaseAuth = admin.auth();
+export const firebaseMessaging = getMessaging(firebaseApp);
 
-export const firebaseMessaging = admin.messaging();
-
-export default admin;
+export default firebaseApp;

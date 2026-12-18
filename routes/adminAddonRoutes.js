@@ -1,5 +1,7 @@
 import express from 'express';
-import adminAuth from '../middleware/adminAuth.js';
+import {
+  adminAuth,
+} from '../middleware/adminAuth.js';
 
 import {
   getAdminAddons,

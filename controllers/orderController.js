@@ -32,25 +32,9 @@ export const createOrder = async (req, res) => {
       });
     }
 
-    const preparedOrder =
-      await prepareOrderData(
-        req.body,
-        userId,
-      );
-
     const transactionsEnabled =
       process.env.COUPON_TRANSACTIONS_ENABLED ===
       'true';
-
-    if (
-      preparedOrder.couponCode &&
-      !transactionsEnabled
-    ) {
-      throw new CouponError(
-        'Coupon redemption is temporarily unavailable',
-        503,
-      );
-    }
 
     let order;
 
@@ -84,6 +68,23 @@ export const createOrder = async (req, res) => {
         }
       }
 
+      const preparedOrder =
+        await prepareOrderData(
+          req.body,
+          userId,
+          activeSession,
+        );
+
+      if (
+        preparedOrder.couponCode &&
+        !transactionsEnabled
+      ) {
+        throw new CouponError(
+          'Coupon redemption is temporarily unavailable',
+          503,
+        );
+      }
+
       if (preparedOrder.couponCode) {
         const redemption = await redeemCoupon({
           code: preparedOrder.couponCode,
@@ -94,6 +95,7 @@ export const createOrder = async (req, res) => {
         });
 
         couponData = redemption.coupon;
+
         discountAmount =
           redemption.discountAmount;
       }
@@ -103,6 +105,32 @@ export const createOrder = async (req, res) => {
         couponData,
         discountAmount,
       );
+
+      const expectedTotal =
+        req.body.expectedTotal;
+
+      if (expectedTotal !== undefined) {
+        if (
+          typeof expectedTotal !== 'number' ||
+          !Number.isFinite(expectedTotal) ||
+          expectedTotal < 0
+        ) {
+          throw new CouponError(
+            'Invalid expected total',
+            400,
+          );
+        }
+
+        if (
+          Math.round(expectedTotal * 100) !==
+          Math.round(bill.total * 100)
+        ) {
+          throw new CouponError(
+            'Order total has changed. Please review your cart.',
+            409,
+          );
+        }
+      }
 
       const orderData = {
         ...bill,

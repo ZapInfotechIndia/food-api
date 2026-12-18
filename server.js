@@ -29,6 +29,8 @@ import adminNotificationRoutes from './routes/adminNotificationRoutes.js';
 import webhookRoutes from './routes/webhookRoutes.js';
 import adminRefundRoutes from './routes/adminRefundRoutes.js';
 import refundRoutes from './routes/refundRoutes.js';
+import addonRoutes from './routes/addonRoutes.js';
+import adminAddonRoutes from './routes/adminAddonRoutes.js';
 
 import {
     startRefundReconciliationJob,
@@ -77,6 +79,9 @@ app.use('/api/admin/banners', adminBannerRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/admin/notifications', adminNotificationRoutes);
 app.use('/api/admin/refunds', adminRefundRoutes);
+app.use('/api/refunds', refundRoutes);
+app.use('/api/addons', addonRoutes);
+app.use('/api/admin/addons', adminAddonRoutes);
 
 app.use((req, res) => {
   res.status(404).json({

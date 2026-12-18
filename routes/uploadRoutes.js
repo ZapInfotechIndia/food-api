@@ -3,6 +3,13 @@ import express from 'express';
 import {adminAuth} from '../middleware/adminAuth.js';
 import {menuUpload} from '../middleware/menuUpload.js';
 import {uploadMenuImage} from '../controllers/uploadController.js';
+import {
+  uploadAddonImage,
+} from '../controllers/addonUploadController.js';
+
+import {
+  addonUpload,
+} from '../middleware/addonUpload.js';
 
 const router = express.Router();
 
@@ -25,6 +32,13 @@ router.post(
     });
   },
   uploadMenuImage,
+);
+
+router.post(
+  '/addon',
+  adminAuth,
+  addonUpload,
+  uploadAddonImage,
 );
 
 export default router;

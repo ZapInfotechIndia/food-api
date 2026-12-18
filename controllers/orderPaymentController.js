@@ -254,15 +254,36 @@ export const createOrderPayment = async (req, res) => {
         if (amount !== toPaise(expectedTotal)) {
             return res.status(409).json({
                 success: false,
+
+                code: 'ORDER_TOTAL_CHANGED',
+
                 message:
                     'Order total has changed. Please review your cart.',
+
                 data: {
+                    pricingVersion: bill.pricingVersion,
+
+                    items: bill.items,
+
+                    foodSubtotal: bill.foodSubtotal,
+
+                    addonsSubtotal: bill.addonsSubtotal,
+
                     subtotal: bill.subtotal,
+
                     discountAmount: bill.discountAmount,
+
                     discountedSubtotal:
                         bill.discountedSubtotal,
+
                     deliveryCharge: bill.deliveryCharge,
+
+                    taxableAmount: bill.taxableAmount,
+
+                    gstRate: bill.gstRate,
+
                     gstAmount: bill.gstAmount,
+
                     total: bill.total,
                 },
             });

@@ -1,10 +1,16 @@
 import mongoose from 'mongoose';
 import Menu from '../models/Menu.js';
 import Category from '../models/Category.js';
-import {CouponError} from '../utils/couponRedemption.js';
+
+import {
+  CouponError,
+} from '../utils/couponRedemption.js';
+
+import {
+  validateOrderAddons,
+} from './addonService.js';
 
 const GST_RATE = 5;
-const ROTI_PRICE = 12;
 
 export const roundMoney = value =>
   Math.round(Number(value) * 100) / 100;
@@ -12,6 +18,7 @@ export const roundMoney = value =>
 export const prepareOrderData = async (
   body,
   userId,
+  session = null,
 ) => {
   const {
     items,
@@ -28,11 +35,17 @@ export const prepareOrderData = async (
   }
 
   if (items.length > 100) {
-    throw new CouponError('Too many cart items', 400);
+    throw new CouponError(
+      'Too many cart items',
+      400,
+    );
   }
 
   if (!['food', 'chakna'].includes(orderType)) {
-    throw new CouponError('Invalid order type', 400);
+    throw new CouponError(
+      'Invalid order type',
+      400,
+    );
   }
 
   if (
@@ -106,6 +119,8 @@ export const prepareOrderData = async (
 
   const safeItems = [];
 
+  let foodSubtotal = 0;
+  let addonsSubtotal = 0;
   let subtotal = 0;
 
   for (const item of items) {
@@ -113,7 +128,8 @@ export const prepareOrderData = async (
     const quantity = Number(item?.quantity);
 
     if (
-      !mongoose.isValidObjectId(menuItemId) ||
+      typeof menuItemId !== 'string' ||
+      !/^[a-f\d]{24}$/i.test(menuItemId) ||
       !Number.isInteger(quantity) ||
       quantity < 1 ||
       quantity > 50
@@ -124,10 +140,16 @@ export const prepareOrderData = async (
       );
     }
 
-    const menuItem = await Menu.findOne({
+    const menuQuery = Menu.findOne({
       _id: menuItemId,
       isAvailable: true,
     });
+
+    if (session) {
+      menuQuery.session(session);
+    }
+
+    const menuItem = await menuQuery.lean();
 
     if (!menuItem) {
       throw new CouponError(
@@ -145,62 +167,23 @@ export const prepareOrderData = async (
       );
     }
 
-    const activeCategory = await Category.exists({
+    const categoryQuery = Category.exists({
       _id: menuItem.category,
       serviceType: menuItem.serviceType,
       isActive: true,
     });
+
+    if (session) {
+      categoryQuery.session(session);
+    }
+
+    const activeCategory = await categoryQuery;
 
     if (!activeCategory) {
       throw new CouponError(
         `${menuItem.name} is currently unavailable`,
         400,
       );
-    }
-
-    if (
-      item.addons != null &&
-      !Array.isArray(item.addons)
-    ) {
-      throw new CouponError(
-        'Invalid add-ons',
-        400,
-      );
-    }
-
-    const safeAddons = [];
-
-    let addonTotal = 0;
-
-    for (const addon of item.addons || []) {
-      const addonName = String(
-        addon?.name || '',
-      ).trim().toLowerCase();
-
-      if (
-        !['roti', 'extra roti'].includes(addonName)
-      ) {
-        throw new CouponError(
-          'Invalid add-on',
-          400,
-        );
-      }
-
-      if (
-        menuItem.serviceType !== 'main-course'
-      ) {
-        throw new CouponError(
-          'Roti is not available for this item',
-          400,
-        );
-      }
-
-      safeAddons.push({
-        name: 'Roti',
-        price: ROTI_PRICE,
-      });
-
-      addonTotal += ROTI_PRICE;
     }
 
     const price = Number(menuItem.price);
@@ -215,22 +198,69 @@ export const prepareOrderData = async (
       );
     }
 
+    let validatedAddons;
+
+    try {
+      validatedAddons = await validateOrderAddons(
+        item.addons,
+        menuItem,
+        session,
+      );
+    } catch (error) {
+      if (error.statusCode === 400) {
+        throw new CouponError(
+          error.message,
+          400,
+        );
+      }
+
+      throw error;
+    }
+
+    const safeAddons = validatedAddons.addons;
+
+    const addonTotal = roundMoney(
+      validatedAddons.addonTotal,
+    );
+
+    const unitPrice = roundMoney(price);
+
+    const foodTotal = roundMoney(
+      unitPrice * quantity,
+    );
+
     const lineTotal = roundMoney(
-      (price + addonTotal) * quantity,
+      foodTotal + addonTotal,
     );
 
     safeItems.push({
       menuItem: menuItem._id,
+
       name: menuItem.name,
+
       image: menuItem.image || '',
+
       quantity,
-      price,
+
+      price: unitPrice,
+
       addons: safeAddons,
+
+      addonTotal,
+
       total: lineTotal,
     });
 
+    foodSubtotal += foodTotal;
+
+    addonsSubtotal += addonTotal;
+
     subtotal += lineTotal;
   }
+
+  foodSubtotal = roundMoney(foodSubtotal);
+
+  addonsSubtotal = roundMoney(addonsSubtotal);
 
   subtotal = roundMoney(subtotal);
 
@@ -251,6 +281,8 @@ export const prepareOrderData = async (
 
     orderType,
 
+    pricingVersion: 2,
+
     customer: {
       name: customer.name.trim(),
       mobile: String(customer.mobile),
@@ -267,6 +299,10 @@ export const prepareOrderData = async (
     location: {
       distanceKm,
     },
+
+    foodSubtotal,
+
+    addonsSubtotal,
 
     subtotal,
 
@@ -329,10 +365,15 @@ export const calculateOrderBill = (
       : undefined,
 
     discountAmount,
+
     discountedSubtotal,
+
     taxableAmount,
+
     gstRate: GST_RATE,
+
     gstAmount,
+
     total,
   };
 };
